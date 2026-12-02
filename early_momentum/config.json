@@ -29,8 +29,10 @@
     "intraday": 10
   },
   "alerts": {
+    "_notify_note": "No notification of any kind unless the score is above notify_above. Lower scores still show on the dashboard and are still tracked.",
+    "notify_above": 90,
     "min_score": 50,
-    "score_jump": 10,
+    "score_jump": 5,
     "approach_pct": 2.0,
     "premarket_min_score": 25,
     "premarket_min_catalyst": 10,

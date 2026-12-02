@@ -112,10 +112,12 @@ class ReadOnly(unittest.TestCase):
         self.assertNotRegex(prompt, r'collection:\s*"?(trades|lessons)"?')
 
     def test_dashboard_section_is_labelled(self):
-        with open(os.path.join(ROOT, "journal", "trade-journal.html"), encoding="utf-8") as fh:
+        with open(os.path.join(ROOT, "journal", "early-momentum.html"), encoding="utf-8") as fh:
             page = fh.read()
         self.assertIn("RESEARCH ONLY – NO AUTOMATED EXECUTION", page)
         self.assertIn("EARLY MOMENTUM OPPORTUNITIES", page)
+        with open(os.path.join(ROOT, "journal", "trade-journal.html"), encoding="utf-8") as fh:
+            self.assertNotIn("momentum", fh.read().lower())   # the trade journal holds Alpaca trades only
 
 
 # ---------------------------------------------------------------- bar math
@@ -292,7 +294,13 @@ class Catalysts(unittest.TestCase):
 
 
 class AlertsAndTracking(unittest.TestCase):
-    def rec(self, score=60, **kw):
+    def test_no_notification_at_or_below_90(self):
+        st = {}
+        self.assertEqual(A.evaluate(self.rec(90), st, CFG), [])
+        self.assertEqual(st, {})                          # nothing marked as sent
+        self.assertTrue(A.evaluate(self.rec(91), st, CFG))  # crossing 90 notifies
+
+    def rec(self, score=95, **kw):
         r = {"ticker": "ABC", "name": "ABC Corp", "score": score, "tier": "watch", "price": 2.0, "session": "regular",
              "move_pct": 8.0, "rvol": 4.0, "premarket_high": 1.9, "match": "borderline",
              "signals": {"unusual_volume": True, "premarket_high_break": False},
@@ -310,8 +318,8 @@ class AlertsAndTracking(unittest.TestCase):
 
     def test_material_change_notifies_again(self):
         st = {}
-        A.evaluate(self.rec(60), st, CFG)
-        more = A.evaluate(self.rec(72), st, CFG)
+        A.evaluate(self.rec(91), st, CFG)
+        more = A.evaluate(self.rec(99), st, CFG)
         self.assertEqual([a["type"] for a in more], ["stronger_momentum"])
 
     def test_new_dilution_risk_notifies(self):
