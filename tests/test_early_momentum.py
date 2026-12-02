@@ -112,10 +112,12 @@ class ReadOnly(unittest.TestCase):
         self.assertNotRegex(prompt, r'collection:\s*"?(trades|lessons)"?')
 
     def test_dashboard_section_is_labelled(self):
-        with open(os.path.join(ROOT, "journal", "trade-journal.html"), encoding="utf-8") as fh:
+        with open(os.path.join(ROOT, "journal", "early-momentum.html"), encoding="utf-8") as fh:
             page = fh.read()
         self.assertIn("RESEARCH ONLY – NO AUTOMATED EXECUTION", page)
         self.assertIn("EARLY MOMENTUM OPPORTUNITIES", page)
+        with open(os.path.join(ROOT, "journal", "trade-journal.html"), encoding="utf-8") as fh:
+            self.assertNotIn("momentum", fh.read().lower())   # the trade journal holds Alpaca trades only
 
 
 # ---------------------------------------------------------------- bar math
@@ -292,7 +294,13 @@ class Catalysts(unittest.TestCase):
 
 
 class AlertsAndTracking(unittest.TestCase):
-    def rec(self, score=60, **kw):
+    def test_no_notification_at_or_below_90(self):
+        st = {}
+        self.assertEqual(A.evaluate(self.rec(90), st, CFG), [])
+        self.assertEqual(st, {})                          # nothing marked as sent
+        self.assertTrue(A.evaluate(self.rec(91), st, CFG))  # crossing 90 notifies
+
+    def rec(self, score=95, **kw):
         r = {"ticker": "ABC", "name": "ABC Corp", "score": score, "tier": "watch", "price": 2.0, "session": "regular",
              "move_pct": 8.0, "rvol": 4.0, "premarket_high": 1.9, "match": "borderline",
              "signals": {"unusual_volume": True, "premarket_high_break": False},
@@ -310,8 +318,8 @@ class AlertsAndTracking(unittest.TestCase):
 
     def test_material_change_notifies_again(self):
         st = {}
-        A.evaluate(self.rec(60), st, CFG)
-        more = A.evaluate(self.rec(72), st, CFG)
+        A.evaluate(self.rec(91), st, CFG)
+        more = A.evaluate(self.rec(99), st, CFG)
         self.assertEqual([a["type"] for a in more], ["stronger_momentum"])
 
     def test_new_dilution_risk_notifies(self):
@@ -336,6 +344,48 @@ class AlertsAndTracking(unittest.TestCase):
         self.assertAlmostEqual(e["checkpoints"]["60m"]["price"], 3.1)
         self.assertAlmostEqual(e["max_gain_pct"], 60.0)
         self.assertAlmostEqual(e["max_drawdown_pct"], -5.0)
+
+
+class Dilution(unittest.TestCase):
+    """dilution.check with Finnhub-style data, all sources stubbed (no network)."""
+
+    def run_check(self, filings, sells=(0, 0)):
+        from early_momentum import data as D, dilution as DIL
+        saved = {k: getattr(D, k) for k in ("sec_user_agent", "fh_filings", "fh_insider_sells", "fh_profile", "fh_earnings_soon")}
+        try:
+            D.sec_user_agent = lambda: None
+            D.fh_filings = lambda sym, today, days=365: filings
+            D.fh_insider_sells = lambda sym, today, days=30: sells
+            D.fh_profile = lambda sym: None
+            D.fh_earnings_soon = lambda sym, today, days=7: None
+            return DIL.check("TEST", "2026-11-25", halts={})
+        finally:
+            for k, v in saved.items():
+                setattr(D, k, v)
+
+    def test_clean_company_is_low(self):
+        self.assertEqual(self.run_check([{"form": "10-Q", "date": "2026-11-10"}])["level"], "low")
+
+    def test_recent_prospectus_is_high(self):
+        r = self.run_check([{"form": "424B5", "date": "2026-11-15"}])
+        self.assertEqual(r["level"], "high")
+
+    def test_offering_history_is_flagged(self):
+        r = self.run_check([{"form": "S-1", "date": "2026-05-01"}, {"form": "424B4", "date": "2026-06-01"}])
+        self.assertEqual(r["level"], "moderate")
+        self.assertTrue(any("history of raising money" in f["what"] for f in r["flags"]))
+
+    def test_registration_effective_is_high(self):
+        self.assertEqual(self.run_check([{"form": "EFFECT", "date": "2026-11-20"}])["level"], "high")
+
+    def test_insider_selling_is_flagged(self):
+        r = self.run_check([], sells=(2, 50000))
+        self.assertTrue(any("insider" in f["what"] for f in r["flags"]))
+
+    def test_no_filings_source_is_unknown_and_said(self):
+        r = self.run_check(None, sells=None)
+        self.assertEqual(r["level"], "unknown")
+        self.assertTrue(any("NOT checked" in n for n in r["notes"]))
 
 
 class Levels(unittest.TestCase):

@@ -9,6 +9,10 @@ risk flag); stronger_momentum fires again only after a further score jump.
 def evaluate(rec, state, cfg):
     a = cfg["alerts"]
     sym = rec["ticker"]
+    # The user's rule: no notification unless the score is above notify_above (90).
+    # Nothing is marked as sent below it, so a stock that later crosses 90 still notifies.
+    if rec["score"] <= a.get("notify_above", 90):
+        return []
     st = state.setdefault(sym, {"sent": [], "last_score": None, "risk_seen": []})
     out = []
 
