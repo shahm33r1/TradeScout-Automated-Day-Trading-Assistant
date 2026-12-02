@@ -24,7 +24,7 @@ This project uses paper trading only, with a $1,000 budget. No real money is inv
 | Account | Alpaca paper trading only |
 | Budget | $1,000 for all trades in a day |
 | Cash kept aside | None (the full $1,000 can be used) |
-| Largest position | 100% of the budget ($1,000) |
+| Largest position | 75% of the budget ($750) |
 | New trades allowed | 9:45 AM to 3:30 PM New York time |
 | Sell everything by | 3:55 PM New York time (12:55 PM on early-close days) |
 | Stop-loss | Required on every trade |
