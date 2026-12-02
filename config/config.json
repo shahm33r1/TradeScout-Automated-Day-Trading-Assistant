@@ -1,7 +1,7 @@
 {
   "budget": 1000,
-  "cash_buffer_pct": 10,
-  "max_position_pct": 75,
+  "cash_buffer_pct": 0,
+  "max_position_pct": 100,
   "max_order_usd": 1000,
   "min_order_usd": 5,
   "max_loss_per_trade_usd": 0,
