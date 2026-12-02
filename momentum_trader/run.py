@@ -64,9 +64,15 @@ def cmd_buy(a):
     if any(b["symbol"] == sym for b in st["buys"]):
         print("SKIP %s: already bought today (one entry per stock per day)." % sym)
         return 1
-    qty = B.size(a.price, BUDGET - st["spent"], MAX_POSITION)
+    # A cash account cannot reuse sale proceeds until they settle (next business day),
+    # so the account's own buying power also caps the size.
+    acct = B.account()
+    buying_power = float(acct.get("buying_power") or 0)
+    left = min(BUDGET - st["spent"], buying_power)
+    qty = B.size(a.price, left, MAX_POSITION)
     if qty < 1:
-        print("SKIP %s: $%.2f left of today's $1,000 budget does not buy one share at %.2f." % (sym, BUDGET - st["spent"], a.price))
+        print("SKIP %s: $%.2f usable (today's budget left $%.2f, settled buying power $%.2f) does not buy one share at %.2f." % (
+            sym, left, BUDGET - st["spent"], buying_power, a.price))
         return 1
     try:
         o = B.buy_market(sym, qty)
