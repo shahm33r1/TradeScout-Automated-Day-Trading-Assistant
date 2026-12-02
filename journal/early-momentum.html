@@ -61,6 +61,7 @@ tr.analysis td strong { font-weight: 600; }
 footer { color: var(--muted); font-size: 0.85rem; max-width: 65ch; }
 /* Early Momentum Opportunities */
 .em { display: grid; gap: 14px; }
+#trades-wrap table { min-width: 480px; }
 .em-banner { background: var(--loss-bg); color: var(--loss); border: 1px solid var(--loss); border-radius: 8px;
   padding: 10px 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.85rem; }
 .em-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
@@ -97,11 +98,31 @@ footer { color: var(--muted); font-size: 0.85rem; max-width: 65ch; }
 <div class="wrap">
   <header>
     <h1>Early Momentum Journal</h1>
-    <p>Small-cap stocks the Early Momentum Scanner flags as they start to draw unusual buying interest, each with its score, catalyst, dilution check and reference levels, plus a record of how every flagged stock moved afterward. Push notifications go out only for scores above 90.</p>
+    <p>Trades on the Early Momentum paper account, then the small-cap stocks the Early Momentum Scanner flags as they start to draw unusual buying interest, each with its score, catalyst, dilution check and reference levels, plus a record of how every flagged stock moved afterward. Push notifications go out only for scores above 90.</p>
   </header>
 
+  <section aria-labelledby="emt-title">
+    <h2 id="emt-title">Early Momentum paper account trades</h2>
+    <p class="note">Breakouts the trader bought on the Early Momentum paper account, each with a 5% trailing stop and sold by 3:55 PM at the latest. Paper money only.</p>
+    <div class="strip" aria-label="Trade totals">
+      <div><span class="label">Trades</span><span class="v" id="s-trades">0</span></div>
+      <div><span class="label">Wins / losses</span><span class="v" id="s-wl">0 / 0</span></div>
+      <div><span class="label">Win rate</span><span class="v" id="s-rate">–</span></div>
+      <div><span class="label">Total P&amp;L</span><span class="v" id="s-pnl">$0.00</span></div>
+    </div>
+    <div id="trades-empty" class="empty" style="margin-top: 10px">No trades recorded yet. The trader adds each one after the day's flat-by sale.</div>
+    <div class="tablewrap" id="trades-wrap" hidden style="margin-top: 10px">
+      <table>
+        <thead><tr>
+          <th>Date</th><th>Symbol</th><th class="r">Shares bought</th><th class="r">P&amp;L</th><th>Result</th>
+        </tr></thead>
+        <tbody id="trades"></tbody>
+      </table>
+    </div>
+  </section>
+
   <section class="em" id="early-momentum" aria-labelledby="em-title">
-    <div class="em-banner" role="note">RESEARCH ONLY – NO AUTOMATED EXECUTION. The scanner never places, changes or cancels an order. You decide every trade.</div>
+    <div class="em-banner" role="note">RESEARCH ONLY – NO AUTOMATED EXECUTION. The scanner itself never places an order. Only the separate Early Momentum trader buys, and only on the Early Momentum paper account.</div>
     <div class="em-head">
       <h2 id="em-title">EARLY MOMENTUM OPPORTUNITIES</h2>
       <span class="em-meta" id="em-meta">Waiting for the scanner's first pass of the day.</span>
@@ -158,6 +179,37 @@ const money = (n) => (n < 0 ? "−$" : "$") + Math.abs(n).toFixed(2);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; };
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
 
+function renderTrades(docs) {
+  const rows = docs.map(d => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.id).localeCompare(String(a.id)));
+  const tb = $("trades"); tb.replaceChildren();
+  let wins = 0, losses = 0, total = 0;
+  for (const t of rows) {
+    const pnl = num(t.pnl_usd);
+    if (pnl != null) { total += pnl; if (pnl > 0) wins++; else if (pnl < 0) losses++; }
+    const outcome = pnl == null ? "flat" : pnl > 0 ? "win" : pnl < 0 ? "loss" : "flat";
+    const tr = el("tr");
+    const sym = el("td"); sym.append(el("strong", null, t.symbol || ""));
+    tr.append(el("td", "num", t.date || ""), sym, el("td", "r num", t.qty ?? ""));
+    const p = el("td", "r num " + (pnl > 0 ? "pos" : pnl < 0 ? "neg" : ""), pnl == null ? "" : money(pnl) + (num(t.pnl_pct) != null ? "  (" + num(t.pnl_pct).toFixed(2) + "%)" : ""));
+    const r = el("td"); r.append(el("span", "pill " + outcome, outcome));
+    tr.append(p, r); tb.append(tr);
+    if (t.analysis) {
+      const ar = el("tr", "analysis"); const td = el("td"); td.colSpan = 5;
+      td.append(el("strong", null, "Why: "), document.createTextNode(String(t.analysis)));
+      if (Array.isArray(t.causes) && t.causes.length) {
+        const tags = el("div", "tags"); t.causes.forEach(c => tags.append(el("span", "tag", c))); td.append(tags);
+      }
+      ar.append(td); tb.append(ar);
+    }
+  }
+  $("trades-empty").hidden = rows.length > 0; $("trades-wrap").hidden = rows.length === 0;
+  $("s-trades").textContent = rows.length;
+  $("s-wl").textContent = wins + " / " + losses;
+  $("s-rate").textContent = wins + losses ? Math.round(100 * wins / (wins + losses)) + "%" : "–";
+  const s = $("s-pnl"); s.textContent = money(total); s.className = "v " + (total > 0 ? "pos" : total < 0 ? "neg" : "");
+}
+
 (async () => {
   const timer = setTimeout(() => { $("status").textContent = "The journal is taking a while to load. Reopen the page to try again."; }, 10000);
   const db = await claude.use("db");
@@ -165,6 +217,7 @@ const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; 
   clearTimeout(timer);
   $("status").textContent = "Updated live by the Early Momentum Scanner on trading days, 4:05 AM to 4:00 PM New York time. Research only: nothing here places a trade. Not financial advice.";
   startMomentum(db);
+  db.collection("trades").onSnapshot(s => renderTrades(s.docs), () => {});
 })();
 
 // ---------------------------------------------------------------- Early Momentum (research only)

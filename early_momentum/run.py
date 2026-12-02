@@ -404,6 +404,31 @@ def export(doc, det, out_dir, top=25):
     return writes, os.path.getsize(p1), os.path.getsize(p2)
 
 
+# ---------------------------------------------------------------- breakouts (information for a separate trader)
+
+def record_breakouts(doc, min_score):
+    """Append stocks scoring >= min_score whose last bar confirmed a breakout, once per
+    stock per day, to trader/momentum/breakouts-pending.json. Returns how many are new.
+    This only writes a file: the scanner never places an order."""
+    seen_path = _p("breakouts-seen-%s.json" % doc["date"])
+    seen = set(read_json(seen_path, []))
+    new = []
+    for r in doc["results"]:
+        if r["score"] >= min_score and r["signals"].get("breakout_confirmed") and r["ticker"] not in seen:
+            seen.add(r["ticker"])
+            new.append({"ticker": r["ticker"], "name": r.get("name"), "score": r["score"], "tier": r["tier"],
+                        "price": r["price"], "as_of": r["as_of"], "vwap": r["vwap"],
+                        "premarket_high": r["premarket_high"], "rvol": r["rvol"],
+                        "dilution": (r.get("dilution") or {}).get("level"),
+                        "catalyst": ((r.get("catalyst") or {}).get("best") or {}).get("title"),
+                        "reasons": r["reasons"][:4]})
+    if new:
+        pending = read_json(_p("breakouts-pending.json"), [])
+        write_json(_p("breakouts-pending.json"), pending + new)
+        write_json(seen_path, sorted(seen))
+    return len(new)
+
+
 # ---------------------------------------------------------------- report
 
 def report(doc, n=15, out=print):
@@ -435,6 +460,9 @@ def main(argv=None):
         p.add_argument("--json", action="store_true")
         if name == "monitor":
             p.add_argument("--until", required=True, help="New York time HH:MM to stop")
+            p.add_argument("--exit-on-breakout", type=int, default=None, metavar="SCORE",
+                           help="also exit 0 when a stock scoring at least SCORE confirms a breakout "
+                                "(written to trader/momentum/breakouts-pending.json; the scanner itself never trades)")
         if name == "report":
             p.add_argument("--top", type=int, default=15)
     a = ap.parse_args(argv)
@@ -481,7 +509,9 @@ def main(argv=None):
     until = min(until, close)
     simulated = bool(a.now)
     while now_et < until:
-        _doc, new = scan_pass(cfg, now_utc, now_et, replay=simulated)
+        doc, new = scan_pass(cfg, now_utc, now_et, replay=simulated)
+        if a.exit_on_breakout is not None and record_breakouts(doc, a.exit_on_breakout):
+            return 0
         if new:
             return 0
         step = cfg["scan_interval_minutes"][window(now_et)]

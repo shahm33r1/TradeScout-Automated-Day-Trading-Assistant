@@ -190,6 +190,26 @@ class BlockPrints(unittest.TestCase):
         self.assertEqual(blocked, [bars[5]["et"]])
 
 
+class Breakout(unittest.TestCase):
+    def bars(self, last_c, last_v):
+        t0 = datetime.datetime(2026, 11, 25, 10, 0)
+        b = [{"et": t0 + datetime.timedelta(minutes=5 * k), "o": 2.0, "h": 2.05, "l": 1.95, "c": 2.0, "v": 1000} for k in range(6)]
+        b.append({"et": t0 + datetime.timedelta(minutes=30), "o": 2.0, "h": last_c, "l": 2.0, "c": last_c, "v": last_v})
+        return b
+
+    def test_new_high_on_volume_above_vwap_and_pmh(self):
+        self.assertTrue(SIG.breakout_confirmed(self.bars(2.10, 2000), pm_high=2.08, vwap=2.0))
+
+    def test_needs_volume(self):
+        self.assertFalse(SIG.breakout_confirmed(self.bars(2.10, 1200), pm_high=2.08, vwap=2.0))
+
+    def test_needs_premarket_high(self):
+        self.assertFalse(SIG.breakout_confirmed(self.bars(2.10, 2000), pm_high=2.20, vwap=2.0))
+
+    def test_not_enough_bars(self):
+        self.assertIsNone(SIG.breakout_confirmed(self.bars(2.10, 2000)[:3], pm_high=None, vwap=2.0))
+
+
 class RealData(unittest.TestCase):
     """KYNB on 2026-11-25 (real Yahoo bars): +34.8% by the close on heavy volume."""
 

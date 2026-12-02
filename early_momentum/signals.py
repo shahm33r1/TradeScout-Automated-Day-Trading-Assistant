@@ -5,6 +5,22 @@ or None (no data). None is never counted for or against a stock.
 from . import bars as B
 
 
+def breakout_confirmed(reg, pm_high, vwap, lookback=6, vol_x=1.5):
+    """The last CLOSED regular-session 5-minute bar closes at a new high for the prior
+    `lookback` bars (30 minutes), above the premarket high (when there is one) and
+    VWAP, on volume at least `vol_x` times the prior bars' average. None = not enough data."""
+    if len(reg) < lookback + 1 or vwap is None:
+        return None
+    last, prior = reg[-1], reg[-(lookback + 1):-1]
+    avg_v = sum(b["v"] for b in prior) / len(prior)
+    if avg_v <= 0:
+        return None
+    return (last["c"] > max(b["h"] for b in prior)
+            and (pm_high is None or last["c"] > pm_high)
+            and last["c"] > vwap
+            and last["v"] >= vol_x * avg_v)
+
+
 def analyze(series, now_et, rvol_30m_ago=None):
     """series (v8 chart, 5d of 5-minute bars with premarket) -> technical snapshot."""
     day = now_et.date()
@@ -61,6 +77,7 @@ def analyze(series, now_et, rvol_30m_ago=None):
     sig["volume_on_up_moves"] = (None if not ud or ud["up_bars"] < 2 or ud["down_bars"] < 1
                                  else ud["avg_up"] >= 1.3 * ud["avg_down"])
     sig["unusual_volume"] = None if rvol is None else rvol >= 3
+    sig["breakout_confirmed"] = breakout_confirmed(reg, pm_high, vw)
 
     return {
         "price": round(price, 4), "as_of": last["et"].strftime("%Y-%m-%d %H:%M"),
